@@ -1,12 +1,25 @@
-import { useState } from "react";
+import React, { useState } from "react";
 import {
-  View, Text, ScrollView, TouchableOpacity,
-  StyleSheet, ActivityIndicator, Linking,
+  View,
+  Text,
+  ScrollView,
+  TouchableOpacity,
+  TextInput,
+  StyleSheet,
+  ActivityIndicator,
+  Linking,
+  Platform,
+  Alert,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
-import { collection, addDoc, serverTimestamp } from "firebase/firestore";
-import { auth, db } from "../src/lib/firebase";
+import * as Clipboard from "expo-clipboard";
+import { supabase } from "../src/lib/supabase";
+import { collection, addDoc, serverTimestamp } from "../src/lib/firestore";
+import BrandMark from "../src/components/BrandMark";
+import AppIcon from "../src/components/AppIcon";
+import StarsBackground from "../src/components/StarsBackground";
+import { THEME } from "../src/lib/theme";
 
 const UPI_ID = "sparshxmnsi@fam";
 const SUPPORT_EMAIL = "manshverse@gmail.com";
@@ -15,87 +28,119 @@ const PLANS = [
   {
     id: "pro",
     name: "Pro",
-    price: "₹199",
+    price: "₹99",
+    amount: 99,
     period: "/month",
     color: "#a78bfa",
     features: [
-      "40 Astral msgs/day",
-      "15 Milkcake msgs/day",
-      "Mansh Mode access",
-      "All personas unlocked",
-      "Priority support",
+      "50 GPT OSS 20B msgs/day",
+      "75 GPT OSS 120B msgs/day",
+      "75 Qwen 3.8 27B msgs/day",
+      "Priority Groq reasoning",
+      "Full Persona dialogues",
+      "Artifact document & web exports",
     ],
   },
   {
     id: "ultra",
     name: "Ultra",
-    price: "₹1,999",
-    period: "/year",
+    price: "₹249",
+    amount: 249,
+    period: "/month",
     color: "#67e8f9",
     highlight: true,
-    badge: "Best Value — Save ₹389",
+    badge: "HIGHEST CAPABILITY",
     features: [
-      "Unlimited Astral & Impulse",
-      "75 Milkcake msgs/day",
-      "Priority on all models",
-      "Free future model upgrades",
-      "Early access to new features",
+      "Unlimited GPT OSS 20B",
+      "Unlimited GPT OSS 120B",
+      "Unlimited Qwen 3.8 27B",
+      "Maximum speed & token windows",
+      "Decision Room multi-model consensus",
+      "Early access to next-gen models",
     ],
   },
 ];
 
-export default function Upgrade() {
+export default function UpgradeScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState<string | null>(null);
-  const user = auth.currentUser;
+  const [utrNumber, setUtrNumber] = useState("");
+  const [selectedPlan, setSelectedPlan] = useState<string>("pro");
 
-  const handleUpgrade = async (planId: string, amount: number) => {
-    if (!user?.uid || submitting) return;
-    setSubmitting(true);
-    try {
-      await addDoc(collection(db, "users", user.uid, "planRequests"), {
-        userId: user.uid,
-        requesterName: user.displayName || "User",
-        requesterEmail: user.email || "",
-        requestedPlan: planId,
-        amount,
-        status: "pending",
-        createdAt: serverTimestamp(),
-      });
-      setSubmitted(planId);
-    } catch {
-      // fail silently, still show UPI
-    }
-    setSubmitting(false);
+  const handleCopyUpi = async () => {
+    await Clipboard.setStringAsync(UPI_ID);
+    Alert.alert("Copied", `UPI ID ${UPI_ID} copied to clipboard.`);
   };
 
   const openUPI = (amount: number) => {
-    const url = `upi://pay?pa=${UPI_ID}&am=${amount}&cu=INR&tn=Manshverse+Plan`;
+    const url = `upi://pay?pa=${UPI_ID}&am=${amount}&cu=INR&tn=Manshverse+${selectedPlan.toUpperCase()}+Plan`;
     Linking.openURL(url).catch(() => {
-      Linking.openURL(`https://payment.airtel.in/payv2/?upiId=${UPI_ID}`);
+      Alert.alert(
+        "UPI Apps",
+        `Could not open UPI app automatically. Please pay to UPI ID: ${UPI_ID}`
+      );
     });
+  };
+
+  const handleNotifyCreator = async (planId: string, amount: number) => {
+    setSubmitting(true);
+    try {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (!user) {
+        Alert.alert("Sign In", "Please sign in to request an upgrade.");
+        setSubmitting(false);
+        return;
+      }
+
+      await addDoc(collection(supabase, "users", user.id, "planRequests"), {
+        userId: user.id,
+        requesterName: user.user_metadata?.display_name || user.email?.split("@")[0] || "User",
+        requesterEmail: user.email || "",
+        requestedPlan: planId,
+        amount,
+        utr: utrNumber.trim(),
+        status: "pending",
+        createdAt: serverTimestamp(),
+      });
+
+      setSubmitted(planId);
+    } catch {
+      Alert.alert("Error", "Could not submit upgrade request. Please email support directly.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (submitted) {
     return (
-      <View style={s.root}>
-        <View style={s.topbar}>
-          <TouchableOpacity onPress={() => router.back()} style={s.iconBtn}>
-            <Ionicons name="close" size={20} color="#888" />
+      <View style={styles.container}>
+        <StarsBackground />
+        <View style={styles.topbar}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+            <Ionicons name="close" size={20} color={THEME.colors.ink} />
           </TouchableOpacity>
         </View>
-        <View style={s.successWrap}>
-          <Text style={{ fontSize: 60, marginBottom: 24 }}>✅</Text>
-          <Text style={s.successTitle}>Request Sent!</Text>
-          <Text style={s.successDesc}>
-            Your upgrade request is now visible in the creator dashboard.{"\n\n"}
+
+        <View style={styles.successWrapper}>
+          <View style={styles.successIconBox}>
+            <AppIcon name="check" size={32} color={THEME.colors.accent} />
+          </View>
+          <Text style={styles.successTitle}>Request Submitted</Text>
+          <Text style={styles.successDesc}>
+            Your {submitted.toUpperCase()} upgrade request is now submitted to the creator dashboard.
+            {"\n\n"}
             Send your payment screenshot to{"\n"}
-            <Text style={{ color: "#fff", fontWeight: "600" }}>{SUPPORT_EMAIL}</Text>
-            {"\n"}from your registered email.{"\n\n"}
-            We'll activate your plan within a few hours.
+            <Text style={{ color: "#fff", fontWeight: "700" }}>{SUPPORT_EMAIL}</Text>
+            {"\n"}from your registered email address.
+            {"\n\n"}
+            Your account will be upgraded within a few hours.
           </Text>
-          <TouchableOpacity style={s.primaryBtn} onPress={() => router.back()}>
-            <Text style={s.primaryBtnText}>Got it</Text>
+
+          <TouchableOpacity style={styles.primaryBtn} onPress={() => router.back()}>
+            <Text style={styles.primaryBtnText}>Return to App</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -103,145 +148,472 @@ export default function Upgrade() {
   }
 
   return (
-    <View style={s.root}>
+    <View style={styles.container}>
+      <StarsBackground />
+
       {/* Topbar */}
-      <View style={s.topbar}>
-        <TouchableOpacity onPress={() => router.back()} style={s.iconBtn}>
-          <Ionicons name="arrow-back" size={20} color="#888" />
+      <View style={styles.topbar}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+          <Ionicons name="arrow-back" size={20} color={THEME.colors.ink} />
         </TouchableOpacity>
-        <Text style={s.topTitle}>Upgrade Manshverse</Text>
-        <View style={{ width: 36 }} />
+        <Text style={styles.topbarTitle}>Upgrade Plan</Text>
+        <BrandMark size={28} />
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: 20, paddingBottom: 60 }}>
-        <Text style={s.heading}>Unlock the full experience</Text>
-        <Text style={s.subheading}>More messages, more models, more power</Text>
-
-        {/* Free plan comparison */}
-        <View style={s.freeCard}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12 }}>
-            <View style={[s.planDot, { backgroundColor: "#555" }]} />
-            <Text style={{ color: "#888", fontWeight: "700", fontSize: 15 }}>Free Plan (Current)</Text>
-          </View>
-          {["10 Astral msgs/day", "5 Milkcake msgs/day", "Limited Mansh Mode", "Basic personas"].map((f) => (
-            <View key={f} style={s.featureRow}>
-              <Ionicons name="remove-outline" size={14} color="#444" />
-              <Text style={{ color: "#555", fontSize: 13.5 }}>{f}</Text>
-            </View>
-          ))}
+      <ScrollView contentContainerStyle={styles.scrollContent}>
+        {/* Intro */}
+        <View style={styles.introBox}>
+          <Text style={styles.kicker}>MANSHVERSE / TIERS</Text>
+          <Text style={styles.heroTitle}>
+            Expand your<Text style={{ color: THEME.colors.accent }}> ceiling.</Text>
+          </Text>
+          <Text style={styles.heroSubtitle}>
+            Unlock higher quotas, continuous reasoning on GPT OSS 120B, and full multimodal access.
+          </Text>
         </View>
 
-        {/* Paid plans */}
-        {PLANS.map((plan) => (
-          <View key={plan.id} style={[s.planCard, plan.highlight && { borderColor: `${plan.color}50`, backgroundColor: `${plan.color}08` }]}>
-            {plan.badge && (
-              <View style={[s.badgeWrap, { backgroundColor: `${plan.color}20`, borderColor: `${plan.color}40` }]}>
-                <Text style={[s.badgeText, { color: plan.color }]}>{plan.badge}</Text>
-              </View>
-            )}
-            <View style={{ flexDirection: "row", alignItems: "flex-end", gap: 6, marginBottom: 4 }}>
-              <Text style={[s.planPrice, { color: plan.color }]}>{plan.price}</Text>
-              <Text style={s.planPeriod}>{plan.period}</Text>
-            </View>
-            <Text style={[s.planName, { color: plan.color }]}>{plan.name}</Text>
+        {/* Free Plan Snapshot */}
+        <View style={styles.freeCard}>
+          <View style={styles.freeCardHeader}>
+            <View style={styles.freeDot} />
+            <Text style={styles.freeCardTitle}>Free Plan (Current Tier)</Text>
+          </View>
+          <Text style={styles.freeCardText}>• 5 GPT OSS 20B messages / day</Text>
+          <Text style={styles.freeCardText}>• 10 GPT OSS 120B messages / day</Text>
+          <Text style={styles.freeCardText}>• 10 Qwen 3.8 27B messages / day</Text>
+        </View>
 
-            <View style={s.featureList}>
-              {plan.features.map((f) => (
-                <View key={f} style={s.featureRow}>
-                  <Ionicons name="checkmark-circle" size={16} color={plan.color} />
-                  <Text style={{ color: "#ccc", fontSize: 13.5 }}>{f}</Text>
+        {/* Paid Plans */}
+        {PLANS.map((plan) => {
+          const isSelected = selectedPlan === plan.id;
+          return (
+            <View
+              key={plan.id}
+              style={[
+                styles.planCard,
+                isSelected ? styles.planCardSelected : null,
+              ]}
+            >
+              {plan.badge && (
+                <View style={styles.planBadge}>
+                  <Text style={styles.planBadgeText}>{plan.badge}</Text>
                 </View>
-              ))}
-            </View>
-
-            {/* Pay with UPI button */}
-            <TouchableOpacity
-              style={[s.upiBtn, { borderColor: `${plan.color}50` }]}
-              onPress={() => openUPI(plan.id === "pro" ? 199 : 1999)}
-            >
-              <Ionicons name="phone-portrait-outline" size={16} color={plan.color} />
-              <Text style={[s.upiBtnText, { color: plan.color }]}>
-                Pay ₹{plan.id === "pro" ? "199" : "1,999"} via UPI
-              </Text>
-            </TouchableOpacity>
-
-            {/* Notify after payment */}
-            <TouchableOpacity
-              style={[s.primaryBtn, { backgroundColor: plan.color, marginTop: 10 }]}
-              onPress={() => handleUpgrade(plan.id, plan.id === "pro" ? 199 : 1999)}
-              disabled={submitting}
-            >
-              {submitting ? (
-                <ActivityIndicator color="#000" />
-              ) : (
-                <Text style={s.primaryBtnText}>
-                  I've Paid — Notify Creator
-                </Text>
               )}
+
+              <View style={styles.priceRow}>
+                <Text style={styles.priceNumber}>{plan.price}</Text>
+                <Text style={styles.pricePeriod}>{plan.period}</Text>
+              </View>
+              <Text style={[styles.planTitle, { color: plan.color }]}>
+                {plan.name.toUpperCase()}
+              </Text>
+
+              <View style={styles.featuresList}>
+                {plan.features.map((feat) => (
+                  <View key={feat} style={styles.featureItem}>
+                    <Ionicons name="checkmark-circle" size={15} color={plan.color} />
+                    <Text style={styles.featureText}>{feat}</Text>
+                  </View>
+                ))}
+              </View>
+
+              <View style={styles.planActions}>
+                <TouchableOpacity
+                  style={[styles.payUpiBtn, { borderColor: `${plan.color}50` }]}
+                  onPress={() => {
+                    setSelectedPlan(plan.id);
+                    openUPI(plan.amount);
+                  }}
+                >
+                  <AppIcon name="bolt" size={14} color={plan.color} />
+                  <Text style={[styles.payUpiBtnText, { color: plan.color }]}>
+                    Pay {plan.price} via UPI App
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.notifyBtn}
+                  onPress={() => {
+                    setSelectedPlan(plan.id);
+                    handleNotifyCreator(plan.id, plan.amount);
+                  }}
+                  disabled={submitting}
+                >
+                  {submitting && selectedPlan === plan.id ? (
+                    <ActivityIndicator size="small" color="#14140f" />
+                  ) : (
+                    <Text style={styles.notifyBtnText}>{"I've Paid — Request Activation ↗"}</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+          );
+        })}
+
+        {/* Payment instructions */}
+        <View style={styles.instructionsCard}>
+          <Text style={styles.instHeading}>MANUAL UPI INSTRUCTIONS</Text>
+
+          <View style={styles.upiCopyBox}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.upiLabel}>Official UPI VPA</Text>
+              <Text style={styles.upiValue}>{UPI_ID}</Text>
+            </View>
+            <TouchableOpacity style={styles.copyBtn} onPress={handleCopyUpi}>
+              <Ionicons name="copy-outline" size={16} color={THEME.colors.accent} />
+              <Text style={styles.copyBtnText}>Copy</Text>
             </TouchableOpacity>
           </View>
-        ))}
 
-        {/* UPI info */}
-        <View style={s.upiInfo}>
-          <Text style={s.upiInfoTitle}>How to upgrade</Text>
-          <View style={s.step}>
-            <View style={s.stepNum}><Text style={s.stepNumText}>1</Text></View>
-            <Text style={s.stepText}>Tap "Pay via UPI" — opens your UPI app directly</Text>
+          <View style={styles.utrBox}>
+            <Text style={styles.utrLabel}>Transaction / UTR ID (Optional)</Text>
+            <TextInput
+              style={styles.utrInput}
+              placeholder="e.g. 4312XXXXXXXX"
+              placeholderTextColor="#666"
+              value={utrNumber}
+              onChangeText={setUtrNumber}
+            />
           </View>
-          <View style={s.step}>
-            <View style={s.stepNum}><Text style={s.stepNumText}>2</Text></View>
-            <Text style={s.stepText}>Complete payment to <Text style={{ color: "#fff", fontWeight: "600" }}>{UPI_ID}</Text></Text>
+
+          <View style={styles.stepRow}>
+            <View style={styles.stepCircle}><Text style={styles.stepNum}>1</Text></View>
+            <Text style={styles.stepDesc}>Pay via Google Pay, PhonePe, Paytm, or CRED to <Text style={{ color: "#fff", fontWeight: "700" }}>{UPI_ID}</Text></Text>
           </View>
-          <View style={s.step}>
-            <View style={s.stepNum}><Text style={s.stepNumText}>3</Text></View>
-            <Text style={s.stepText}>Tap "I've Paid — Notify Creator" so we know</Text>
+          <View style={styles.stepRow}>
+            <View style={styles.stepCircle}><Text style={styles.stepNum}>2</Text></View>
+            <Text style={styles.stepDesc}>{'Tap "Request Activation" above'}</Text>
           </View>
-          <View style={s.step}>
-            <View style={s.stepNum}><Text style={s.stepNumText}>4</Text></View>
-            <Text style={s.stepText}>Send payment screenshot to <Text style={{ color: "#fff" }}>{SUPPORT_EMAIL}</Text></Text>
-          </View>
-          <View style={s.step}>
-            <View style={s.stepNum}><Text style={s.stepNumText}>5</Text></View>
-            <Text style={s.stepText}>Plan activated within a few hours ⚡</Text>
+          <View style={styles.stepRow}>
+            <View style={styles.stepCircle}><Text style={styles.stepNum}>3</Text></View>
+            <Text style={styles.stepDesc}>Email screenshot to <Text style={{ color: "#fff", fontWeight: "700" }}>{SUPPORT_EMAIL}</Text> for instant verification</Text>
           </View>
         </View>
-
-        <Text style={s.footer}>manshverse.vercel.app · sparshxmnsi@fam</Text>
       </ScrollView>
     </View>
   );
 }
 
-const s = StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#000" },
-  topbar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 56, paddingBottom: 14, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: "#111" },
-  iconBtn: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center", backgroundColor: "rgba(255,255,255,0.04)" },
-  topTitle: { fontSize: 16, fontWeight: "700", color: "#fff" },
-  heading: { fontSize: 26, fontWeight: "800", color: "#fff", letterSpacing: -0.8, marginBottom: 8, marginTop: 8 },
-  subheading: { fontSize: 14, color: "#555", marginBottom: 24 },
-  freeCard: { backgroundColor: "rgba(255,255,255,0.02)", borderWidth: 1, borderColor: "rgba(255,255,255,0.06)", borderRadius: 18, padding: 20, marginBottom: 16 },
-  planCard: { backgroundColor: "rgba(10,10,15,0.8)", borderWidth: 1, borderColor: "rgba(255,255,255,0.08)", borderRadius: 20, padding: 22, marginBottom: 16 },
-  badgeWrap: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4, alignSelf: "flex-start", marginBottom: 14 },
-  badgeText: { fontSize: 11, fontWeight: "700" },
-  planDot: { width: 10, height: 10, borderRadius: 5 },
-  planPrice: { fontSize: 40, fontWeight: "800", letterSpacing: -1 },
-  planPeriod: { fontSize: 14, color: "#555", marginBottom: 6 },
-  planName: { fontSize: 13, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 20 },
-  featureList: { gap: 10, marginBottom: 22 },
-  featureRow: { flexDirection: "row", alignItems: "center", gap: 10 },
-  upiBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, borderWidth: 1, borderRadius: 12, padding: 14 },
-  upiBtnText: { fontWeight: "700", fontSize: 14 },
-  primaryBtn: { backgroundColor: "#fff", borderRadius: 12, padding: 15, alignItems: "center", justifyContent: "center" },
-  primaryBtnText: { color: "#000", fontWeight: "700", fontSize: 15 },
-  upiInfo: { backgroundColor: "rgba(255,255,255,0.02)", borderWidth: 1, borderColor: "rgba(255,255,255,0.06)", borderRadius: 18, padding: 20, marginTop: 8 },
-  upiInfoTitle: { fontSize: 14, fontWeight: "700", color: "#fff", marginBottom: 16 },
-  step: { flexDirection: "row", gap: 12, alignItems: "flex-start", marginBottom: 14 },
-  stepNum: { width: 24, height: 24, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.06)", alignItems: "center", justifyContent: "center", flexShrink: 0, marginTop: 1 },
-  stepNumText: { fontSize: 12, fontWeight: "700", color: "#888" },
-  stepText: { fontSize: 13.5, color: "#666", lineHeight: 20, flex: 1 },
-  footer: { textAlign: "center", fontSize: 11, color: "#222", marginTop: 24, letterSpacing: 0.5 },
-  successWrap: { flex: 1, alignItems: "center", justifyContent: "center", padding: 32 },
-  successTitle: { fontSize: 28, fontWeight: "800", color: "#4ade80", marginBottom: 16 },
-  successDesc: { fontSize: 15, color: "#555", lineHeight: 26, textAlign: "center", marginBottom: 32 },
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: THEME.colors.bgDark,
+  },
+  topbar: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingTop: Platform.OS === "ios" ? 54 : 38,
+    paddingBottom: 12,
+    backgroundColor: "rgba(9, 8, 12, 0.95)",
+    borderBottomWidth: 1,
+    borderBottomColor: THEME.colors.borderSubtle,
+    zIndex: 10,
+  },
+  backBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 8,
+    backgroundColor: "#131018",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  topbarTitle: {
+    fontFamily: THEME.fonts.bold,
+    fontSize: 16,
+    color: "#fff",
+  },
+  scrollContent: {
+    padding: 18,
+    paddingBottom: 54,
+  },
+  introBox: {
+    marginBottom: 20,
+  },
+  kicker: {
+    fontFamily: THEME.fonts.bold,
+    fontSize: 10,
+    letterSpacing: 2,
+    color: THEME.colors.accent,
+    marginBottom: 8,
+  },
+  heroTitle: {
+    fontFamily: THEME.fonts.bold,
+    fontSize: 28,
+    lineHeight: 34,
+    color: "#fff",
+    letterSpacing: -0.6,
+    marginBottom: 8,
+  },
+  heroSubtitle: {
+    fontFamily: THEME.fonts.regular,
+    fontSize: 13.5,
+    lineHeight: 20,
+    color: THEME.colors.muted,
+  },
+  freeCard: {
+    backgroundColor: "#110f14",
+    borderColor: THEME.colors.borderSubtle,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 16,
+    marginBottom: 16,
+  },
+  freeCardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 10,
+  },
+  freeDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: "#666",
+  },
+  freeCardTitle: {
+    fontFamily: THEME.fonts.bold,
+    fontSize: 13.5,
+    color: THEME.colors.muted,
+  },
+  freeCardText: {
+    fontFamily: THEME.fonts.regular,
+    fontSize: 12.5,
+    color: "#777",
+    marginBottom: 4,
+  },
+  planCard: {
+    backgroundColor: THEME.colors.surface,
+    borderColor: THEME.colors.border,
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 20,
+    marginBottom: 18,
+  },
+  planCardSelected: {
+    borderColor: THEME.colors.accent,
+  },
+  planBadge: {
+    backgroundColor: "rgba(103, 232, 249, 0.12)",
+    borderColor: "rgba(103, 232, 249, 0.3)",
+    borderWidth: 1,
+    borderRadius: 5,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    alignSelf: "flex-start",
+    marginBottom: 12,
+  },
+  planBadgeText: {
+    fontFamily: THEME.fonts.bold,
+    fontSize: 9.5,
+    color: "#67e8f9",
+    letterSpacing: 0.5,
+  },
+  priceRow: {
+    flexDirection: "row",
+    alignItems: "baseline",
+    gap: 4,
+  },
+  priceNumber: {
+    fontFamily: THEME.fonts.bold,
+    fontSize: 34,
+    color: "#fff",
+    letterSpacing: -1,
+  },
+  pricePeriod: {
+    fontFamily: THEME.fonts.regular,
+    fontSize: 13.5,
+    color: THEME.colors.muted,
+  },
+  planTitle: {
+    fontFamily: THEME.fonts.bold,
+    fontSize: 12,
+    letterSpacing: 1,
+    marginBottom: 16,
+    marginTop: 2,
+  },
+  featuresList: {
+    gap: 10,
+    marginBottom: 20,
+  },
+  featureItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  featureText: {
+    fontFamily: THEME.fonts.regular,
+    fontSize: 13,
+    color: THEME.colors.ink,
+  },
+  planActions: {
+    gap: 10,
+  },
+  payUpiBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    backgroundColor: "#121018",
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingVertical: 12,
+  },
+  payUpiBtnText: {
+    fontFamily: THEME.fonts.bold,
+    fontSize: 13,
+  },
+  notifyBtn: {
+    backgroundColor: THEME.colors.accent,
+    borderRadius: 8,
+    paddingVertical: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  notifyBtnText: {
+    fontFamily: THEME.fonts.bold,
+    fontSize: 13,
+    color: "#14140f",
+  },
+  instructionsCard: {
+    backgroundColor: THEME.colors.surface,
+    borderColor: THEME.colors.border,
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 18,
+    marginTop: 6,
+  },
+  instHeading: {
+    fontFamily: THEME.fonts.bold,
+    fontSize: 10.5,
+    letterSpacing: 1.5,
+    color: THEME.colors.quiet,
+    marginBottom: 14,
+  },
+  upiCopyBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#0d0b10",
+    borderColor: THEME.colors.borderSubtle,
+    borderWidth: 1,
+    borderRadius: 8,
+    padding: 12,
+    marginBottom: 14,
+  },
+  upiLabel: {
+    fontFamily: THEME.fonts.regular,
+    fontSize: 11,
+    color: THEME.colors.muted,
+  },
+  upiValue: {
+    fontFamily: THEME.fonts.bold,
+    fontSize: 15,
+    color: "#fff",
+    marginTop: 2,
+  },
+  copyBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    backgroundColor: "#191522",
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  copyBtnText: {
+    fontFamily: THEME.fonts.bold,
+    fontSize: 12,
+    color: THEME.colors.accent,
+  },
+  utrBox: {
+    marginBottom: 16,
+  },
+  utrLabel: {
+    fontFamily: THEME.fonts.medium,
+    fontSize: 12,
+    color: THEME.colors.ink,
+    marginBottom: 6,
+  },
+  utrInput: {
+    backgroundColor: "#0d0b10",
+    borderColor: THEME.colors.borderSubtle,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontFamily: THEME.fonts.regular,
+    fontSize: 13.5,
+    color: "#fff",
+  },
+  stepRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 12,
+    marginBottom: 12,
+  },
+  stepCircle: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: "#181422",
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 1,
+  },
+  stepNum: {
+    fontFamily: THEME.fonts.bold,
+    fontSize: 11,
+    color: THEME.colors.accent,
+  },
+  stepDesc: {
+    flex: 1,
+    fontFamily: THEME.fonts.regular,
+    fontSize: 12.5,
+    lineHeight: 18,
+    color: THEME.colors.muted,
+  },
+  successWrapper: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    padding: 24,
+  },
+  successIconBox: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: "rgba(216, 240, 90, 0.12)",
+    borderWidth: 1,
+    borderColor: THEME.colors.accentBorder,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 20,
+  },
+  successTitle: {
+    fontFamily: THEME.fonts.bold,
+    fontSize: 24,
+    color: "#fff",
+    marginBottom: 12,
+  },
+  successDesc: {
+    fontFamily: THEME.fonts.regular,
+    fontSize: 14,
+    lineHeight: 22,
+    color: THEME.colors.muted,
+    textAlign: "center",
+    marginBottom: 28,
+  },
+  primaryBtn: {
+    backgroundColor: THEME.colors.accent,
+    paddingVertical: 14,
+    paddingHorizontal: 32,
+    borderRadius: 8,
+  },
+  primaryBtnText: {
+    fontFamily: THEME.fonts.bold,
+    fontSize: 14,
+    color: "#14140f",
+  },
 });

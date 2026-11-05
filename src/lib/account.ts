@@ -1,4 +1,4 @@
-import { doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
+import { doc, getDoc, serverTimestamp, setDoc } from "./firestore";
 
 export const APP_TIME_ZONE = "Asia/Kolkata";
 
@@ -20,7 +20,7 @@ export const getUsageDayKey = (date = new Date()) => {
   return `${values.year}-${values.month}-${values.day}`;
 };
 
-export const toJsDate = (value) => {
+export const toJsDate = (value: any): Date | null => {
   if (!value) return null;
 
   if (value instanceof Date) {
@@ -40,7 +40,7 @@ export const toJsDate = (value) => {
   return null;
 };
 
-export const getPlanSnapshot = (data = {}) => {
+export const getPlanSnapshot = (data: any = {}) => {
   const plan = data.plan || "free";
   const planExpiryDate = toJsDate(data.planExpiry);
   const isExpired = Boolean(
@@ -56,17 +56,18 @@ export const getPlanSnapshot = (data = {}) => {
   };
 };
 
-export const ensureUserProfileDoc = async (db, user, overrides = {}) => {
-  if (!db || !user?.uid) return null;
+export const ensureUserProfileDoc = async (db: any, user: any, overrides: any = {}) => {
+  if (!user?.id && !user?.uid) return null;
 
-  const userRef = doc(db, "users", user.uid);
+  const userId = user.id || user.uid;
+  const userRef = doc(db, "users", userId);
   const userSnap = await getDoc(userRef);
   const existing = userSnap.exists() ? userSnap.data() : {};
 
-  const payload = {
-    name: existing.name || overrides.name || user.displayName || user.email?.split("@")[0] || "User",
+  const payload: any = {
+    name: existing.name || overrides.name || user.user_metadata?.display_name || user.displayName || user.email?.split("@")[0] || "User",
     email: existing.email || overrides.email || user.email || "",
-    photoURL: existing.photoURL || overrides.photoURL || user.photoURL || "",
+    photoURL: existing.photoURL || overrides.photoURL || user.user_metadata?.avatar_url || user.photoURL || "",
     updatedAt: serverTimestamp(),
   };
 
