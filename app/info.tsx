@@ -9,6 +9,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import BrandMark from "../src/components/BrandMark";
 import StarsBackground from "../src/components/StarsBackground";
 import { THEME } from "../src/lib/theme";
@@ -154,6 +155,7 @@ const INFO_PAGES: Record<
 };
 
 export default function InfoScreen() {
+  const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ page?: string }>();
   const pageKey = params.page || "about";
   const data = INFO_PAGES[pageKey] || INFO_PAGES.about;
@@ -163,7 +165,7 @@ export default function InfoScreen() {
       <StarsBackground />
 
       {/* Topbar */}
-      <View style={styles.topbar}>
+      <View style={[styles.topbar, { paddingTop: Math.max(insets.top + 8, 20) }]}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={20} color={THEME.colors.ink} />
         </TouchableOpacity>
@@ -171,7 +173,7 @@ export default function InfoScreen() {
         <BrandMark size={28} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom + 24, 54) }]}>
         <View style={styles.headerBox}>
           <Text style={styles.numberBadge}>{data.number} / 06</Text>
           <Text style={styles.title}>{data.title}</Text>
@@ -203,16 +205,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: Platform.OS === "ios" ? 54 : 38,
     paddingBottom: 12,
-    backgroundColor: "rgba(9, 8, 12, 0.95)",
+    backgroundColor: THEME.colors.bg,
     borderBottomWidth: 1,
-    borderBottomColor: THEME.colors.borderSubtle,
+    borderBottomColor: THEME.colors.border,
     zIndex: 10,
   },
   backBtn: {
     width: 36,
     height: 36,
     borderRadius: 8,
-    backgroundColor: "#131018",
+    backgroundColor: THEME.colors.surface,
     alignItems: "center",
     justifyContent: "center",
   },

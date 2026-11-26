@@ -6,18 +6,19 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   ScrollView,
 } from "react-native";
 import { router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../../src/lib/supabase";
 import BrandMark from "../../src/components/BrandMark";
 import StarsBackground from "../../src/components/StarsBackground";
+import KeyboardSafeContainer from "../../src/components/KeyboardSafeContainer";
 import { THEME } from "../../src/lib/theme";
 
 export default function Onboarding() {
+  const insets = useSafeAreaInsets();
   const [phone, setPhone] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -70,13 +71,16 @@ export default function Onboarding() {
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      style={styles.container}
-    >
+    <KeyboardSafeContainer style={styles.container}>
       <StarsBackground />
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingTop: Math.max(insets.top + 16, 24),
+            paddingBottom: Math.max(insets.bottom + 24, 24),
+          },
+        ]}
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.brandRow}>
@@ -124,7 +128,7 @@ export default function Onboarding() {
             activeOpacity={0.85}
           >
             {loading ? (
-              <ActivityIndicator color="#14140f" size="small" />
+              <ActivityIndicator color="#ffffff" size="small" />
             ) : (
               <Text style={styles.submitButtonText}>Finish setup</Text>
             )}
@@ -139,7 +143,7 @@ export default function Onboarding() {
           </TouchableOpacity>
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardSafeContainer>
   );
 }
 
@@ -157,8 +161,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    marginBottom: 32,
-    alignSelf: "center",
+    marginBottom: 42,
+    alignSelf: "flex-start",
   },
   brandTitle: {
     fontFamily: THEME.fonts.bold,
@@ -170,19 +174,20 @@ const styles = StyleSheet.create({
     color: THEME.colors.accent,
   },
   card: {
-    backgroundColor: THEME.colors.surface,
+    backgroundColor: "transparent",
     borderColor: THEME.colors.border,
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 26,
+    borderTopWidth: 1,
+    borderRadius: 0,
+    paddingTop: 22,
+    paddingHorizontal: 0,
     width: "100%",
     maxWidth: 440,
     alignSelf: "center",
   },
   heading: {
     fontFamily: THEME.fonts.bold,
-    fontSize: 24,
-    lineHeight: 30,
+    fontSize: 34,
+    lineHeight: 38,
     color: THEME.colors.ink,
     letterSpacing: -0.5,
     marginBottom: 8,
@@ -208,7 +213,7 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.colors.errorBg,
     borderColor: THEME.colors.errorBorder,
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 1,
     padding: 12,
     marginBottom: 18,
   },
@@ -231,7 +236,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#0e0e0c",
     borderColor: THEME.colors.border,
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 1,
     paddingHorizontal: 14,
     paddingVertical: 12,
     color: "#ffffff",
@@ -251,7 +256,7 @@ const styles = StyleSheet.create({
   submitButtonText: {
     fontFamily: THEME.fonts.bold,
     fontSize: 14.5,
-    color: "#14140f",
+    color: "#ffffff",
     letterSpacing: 0.2,
   },
   skipButton: {

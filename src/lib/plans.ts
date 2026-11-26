@@ -3,13 +3,13 @@ export type PlanId = (typeof PLAN_ORDER)[number];
 
 export const PLAN_META: Record<PlanId, { id: PlanId; name: string; price: string; amount: number; period: string; color: string }> = {
   free:  { id: "free",  name: "Free",  price: "₹0",   amount: 0,   period: "",       color: "#333333" },
-  pro:   { id: "pro",   name: "Pro",   price: "₹99",  amount: 99,  period: "/month", color: "#a78bfa" },
+  pro:   { id: "pro",   name: "Pro",   price: "₹99",  amount: 99,  period: "/month", color: "#b01c28" },
   ultra: { id: "ultra", name: "Ultra", price: "₹249", amount: 249, period: "/month", color: "#67e8f9" },
 };
 
 export const MODEL_LIMIT_FIELDS = [
   { key: "openai/gpt-oss-20b", short: "GPT OSS 20B", color: "#67e8f9" },
-  { key: "openai/gpt-oss-120b", short: "GPT OSS 120B", color: "#a78bfa" },
+  { key: "openai/gpt-oss-120b", short: "GPT OSS 120B", color: "#b01c28" },
   { key: "qwen/qwen3.8-27b", short: "Qwen 3.8 27B", color: "#86efac" },
 ];
 

@@ -13,12 +13,14 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Clipboard from "expo-clipboard";
 import { supabase } from "../src/lib/supabase";
 import { collection, addDoc, serverTimestamp } from "../src/lib/firestore";
 import BrandMark from "../src/components/BrandMark";
 import AppIcon from "../src/components/AppIcon";
 import StarsBackground from "../src/components/StarsBackground";
+import KeyboardSafeContainer from "../src/components/KeyboardSafeContainer";
 import { THEME } from "../src/lib/theme";
 
 const UPI_ID = "sparshxmnsi@fam";
@@ -31,7 +33,7 @@ const PLANS = [
     price: "₹99",
     amount: 99,
     period: "/month",
-    color: "#a78bfa",
+    color: THEME.colors.accent,
     features: [
       "50 GPT OSS 20B msgs/day",
       "75 GPT OSS 120B msgs/day",
@@ -62,6 +64,7 @@ const PLANS = [
 ];
 
 export default function UpgradeScreen() {
+  const insets = useSafeAreaInsets();
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState<string | null>(null);
   const [utrNumber, setUtrNumber] = useState("");
@@ -152,7 +155,7 @@ export default function UpgradeScreen() {
       <StarsBackground />
 
       {/* Topbar */}
-      <View style={styles.topbar}>
+      <View style={[styles.topbar, { paddingTop: Math.max(insets.top + 8, 20) }]}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={20} color={THEME.colors.ink} />
         </TouchableOpacity>
@@ -160,7 +163,8 @@ export default function UpgradeScreen() {
         <BrandMark size={28} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <KeyboardSafeContainer>
+        <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom + 24, 54) }]} keyboardShouldPersistTaps="handled">
         {/* Intro */}
         <View style={styles.introBox}>
           <Text style={styles.kicker}>MANSHVERSE / TIERS</Text>
@@ -240,7 +244,7 @@ export default function UpgradeScreen() {
                   disabled={submitting}
                 >
                   {submitting && selectedPlan === plan.id ? (
-                    <ActivityIndicator size="small" color="#14140f" />
+                    <ActivityIndicator size="small" color="#ffffff" />
                   ) : (
                     <Text style={styles.notifyBtnText}>{"I've Paid — Request Activation ↗"}</Text>
                   )}
@@ -290,6 +294,7 @@ export default function UpgradeScreen() {
           </View>
         </View>
       </ScrollView>
+      </KeyboardSafeContainer>
     </View>
   );
 }
@@ -297,7 +302,7 @@ export default function UpgradeScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: THEME.colors.bgDark,
+    backgroundColor: THEME.colors.bg,
   },
   topbar: {
     flexDirection: "row",
@@ -306,16 +311,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: Platform.OS === "ios" ? 54 : 38,
     paddingBottom: 12,
-    backgroundColor: "rgba(9, 8, 12, 0.95)",
+    backgroundColor: THEME.colors.bg,
     borderBottomWidth: 1,
-    borderBottomColor: THEME.colors.borderSubtle,
+    borderBottomColor: THEME.colors.border,
     zIndex: 10,
   },
   backBtn: {
     width: 36,
     height: 36,
     borderRadius: 8,
-    backgroundColor: "#131018",
+    backgroundColor: THEME.colors.surface,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -353,7 +358,7 @@ const styles = StyleSheet.create({
     color: THEME.colors.muted,
   },
   freeCard: {
-    backgroundColor: "#110f14",
+    backgroundColor: THEME.colors.surfaceSubtle,
     borderColor: THEME.colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 12,
@@ -455,7 +460,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     gap: 8,
-    backgroundColor: "#121018",
+    backgroundColor: THEME.colors.surfaceSubtle,
     borderWidth: 1,
     borderRadius: 8,
     paddingVertical: 12,
@@ -474,7 +479,7 @@ const styles = StyleSheet.create({
   notifyBtnText: {
     fontFamily: THEME.fonts.bold,
     fontSize: 13,
-    color: "#14140f",
+    color: "#ffffff",
   },
   instructionsCard: {
     backgroundColor: THEME.colors.surface,
@@ -495,7 +500,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#0d0b10",
+    backgroundColor: "#0a0a0a",
     borderColor: THEME.colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 8,
@@ -517,7 +522,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    backgroundColor: "#191522",
+    backgroundColor: THEME.colors.surfaceRaised,
     borderRadius: 6,
     paddingHorizontal: 10,
     paddingVertical: 6,
@@ -537,7 +542,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   utrInput: {
-    backgroundColor: "#0d0b10",
+    backgroundColor: "#0a0a0a",
     borderColor: THEME.colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 8,
@@ -557,7 +562,7 @@ const styles = StyleSheet.create({
     width: 22,
     height: 22,
     borderRadius: 11,
-    backgroundColor: "#181422",
+    backgroundColor: THEME.colors.surfaceRaised,
     alignItems: "center",
     justifyContent: "center",
     marginTop: 1,
@@ -584,7 +589,7 @@ const styles = StyleSheet.create({
     width: 68,
     height: 68,
     borderRadius: 34,
-    backgroundColor: "rgba(216, 240, 90, 0.12)",
+    backgroundColor: "rgba(176, 28, 40, 0.14)",
     borderWidth: 1,
     borderColor: THEME.colors.accentBorder,
     alignItems: "center",
@@ -614,6 +619,6 @@ const styles = StyleSheet.create({
   primaryBtnText: {
     fontFamily: THEME.fonts.bold,
     fontSize: 14,
-    color: "#14140f",
+    color: "#ffffff",
   },
 });

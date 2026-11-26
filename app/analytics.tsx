@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { supabase } from "../src/lib/supabase";
 import {
   doc,
@@ -35,8 +36,6 @@ import {
 import StarsBackground from "../src/components/StarsBackground";
 import { THEME } from "../src/lib/theme";
 
-const TODAY = getUsageDayKey();
-
 const makeDrafts = (limits: any = DEFAULT_PLAN_LIMITS) => {
   const normalized = normalizePlanLimits(limits);
   const drafts: Record<string, Record<string, string>> = {};
@@ -50,6 +49,7 @@ const makeDrafts = (limits: any = DEFAULT_PLAN_LIMITS) => {
 };
 
 export default function AnalyticsScreen() {
+  const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<"overview" | "users" | "limits" | "settings">("overview");
@@ -95,7 +95,6 @@ export default function AnalyticsScreen() {
   }, []);
 
   const loadData = useCallback(async () => {
-    setLoading(true);
     try {
       // 1. Fetch Users from profiles table
       const { data: profileRows } = await supabase.from("profiles").select("*");
@@ -145,7 +144,8 @@ export default function AnalyticsScreen() {
       });
 
       // 5. Fetch today's usage records
-      const { data: usageRows } = await supabase.from("daily_usage").select("*").eq("day", TODAY);
+      const todayKey = getUsageDayKey();
+      const { data: usageRows } = await supabase.from("daily_usage").select("*").eq("day", todayKey);
       const usageSummary: Record<string, number> = {};
       (usageRows || []).forEach((uRow: any) => {
         const data = uRow.data || {};
@@ -177,7 +177,10 @@ export default function AnalyticsScreen() {
   }, []);
 
   useEffect(() => {
-    loadData();
+    const timer = setTimeout(() => {
+      void loadData();
+    }, 0);
+    return () => clearTimeout(timer);
   }, [loadData]);
 
   const handleApproveRequest = async (req: any) => {
@@ -306,7 +309,7 @@ export default function AnalyticsScreen() {
       <StarsBackground />
 
       {/* Topbar */}
-      <View style={styles.topbar}>
+      <View style={[styles.topbar, { paddingTop: Math.max(insets.top + 8, 20) }]}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={20} color={THEME.colors.ink} />
         </TouchableOpacity>
@@ -427,7 +430,7 @@ export default function AnalyticsScreen() {
                       onPress={() => handleApproveRequest(req)}
                       disabled={actionLoading}
                     >
-                      <Ionicons name="checkmark" size={16} color="#14140f" />
+                      <Ionicons name="checkmark" size={16} color="#ffffff" />
                     </TouchableOpacity>
 
                     <TouchableOpacity
@@ -532,7 +535,7 @@ export default function AnalyticsScreen() {
               disabled={savingLimits}
             >
               {savingLimits ? (
-                <ActivityIndicator color="#14140f" size="small" />
+                <ActivityIndicator color="#ffffff" size="small" />
               ) : (
                 <Text style={styles.saveBtnText}>Save Plan Limits ↗</Text>
               )}
@@ -581,7 +584,7 @@ export default function AnalyticsScreen() {
                 disabled={savingSettings}
               >
                 {savingSettings ? (
-                  <ActivityIndicator color="#14140f" size="small" />
+                  <ActivityIndicator color="#ffffff" size="small" />
                 ) : (
                   <Text style={styles.saveBtnText}>Update Settings</Text>
                 )}
@@ -664,7 +667,7 @@ export default function AnalyticsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: THEME.colors.bgDark,
+    backgroundColor: THEME.colors.bg,
   },
   topbar: {
     flexDirection: "row",
@@ -673,16 +676,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: Platform.OS === "ios" ? 54 : 38,
     paddingBottom: 12,
-    backgroundColor: "rgba(9, 8, 12, 0.95)",
+    backgroundColor: THEME.colors.bg,
     borderBottomWidth: 1,
-    borderBottomColor: THEME.colors.borderSubtle,
+    borderBottomColor: THEME.colors.border,
     zIndex: 10,
   },
   backBtn: {
     width: 36,
     height: 36,
     borderRadius: 8,
-    backgroundColor: "#131018",
+    backgroundColor: THEME.colors.surface,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -690,7 +693,7 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 8,
-    backgroundColor: "#131018",
+    backgroundColor: THEME.colors.surface,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -709,7 +712,7 @@ const styles = StyleSheet.create({
   },
   tabBar: {
     flexDirection: "row",
-    backgroundColor: "#110e16",
+    backgroundColor: THEME.colors.surfaceSubtle,
     padding: 3,
     marginHorizontal: 16,
     marginTop: 10,
@@ -731,7 +734,7 @@ const styles = StyleSheet.create({
   },
   tabTextActive: {
     fontFamily: THEME.fonts.bold,
-    color: "#14140f",
+    color: "#ffffff",
   },
   scrollContent: {
     padding: 16,
@@ -879,7 +882,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    backgroundColor: "#0d0b10",
+    backgroundColor: "#0a0a0a",
     borderColor: THEME.colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 8,
@@ -909,7 +912,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: "#1d1926",
+    backgroundColor: THEME.colors.surfaceRaised,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -929,7 +932,7 @@ const styles = StyleSheet.create({
     color: THEME.colors.muted,
   },
   userPlanTag: {
-    backgroundColor: "rgba(216, 240, 90, 0.1)",
+    backgroundColor: "rgba(176, 28, 40, 0.14)",
     borderColor: THEME.colors.accentBorder,
     borderWidth: 1,
     borderRadius: 4,
@@ -978,7 +981,7 @@ const styles = StyleSheet.create({
     color: THEME.colors.ink,
   },
   limitInput: {
-    backgroundColor: "#0d0b10",
+    backgroundColor: "#0a0a0a",
     borderColor: THEME.colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 6,
@@ -999,7 +1002,7 @@ const styles = StyleSheet.create({
   saveBtnText: {
     fontFamily: THEME.fonts.bold,
     fontSize: 13.5,
-    color: "#14140f",
+    color: "#ffffff",
   },
   switchRow: {
     flexDirection: "row",
@@ -1028,7 +1031,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   input: {
-    backgroundColor: "#0d0b10",
+    backgroundColor: "#0a0a0a",
     borderColor: THEME.colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 8,
@@ -1085,7 +1088,7 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 10,
     borderRadius: 6,
-    backgroundColor: "#16131c",
+    backgroundColor: THEME.colors.surface,
     alignItems: "center",
   },
   planSelectBtnActive: {
@@ -1097,7 +1100,7 @@ const styles = StyleSheet.create({
     color: THEME.colors.muted,
   },
   planSelectTextActive: {
-    color: "#14140f",
+    color: "#ffffff",
   },
   banBtn: {
     backgroundColor: "rgba(239, 68, 68, 0.1)",

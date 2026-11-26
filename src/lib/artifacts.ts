@@ -22,7 +22,7 @@ export const escapeHtml = (value: string) =>
 export const makeArtifactHtml = (title: string, body: string) =>
   `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(
     title
-  )}</title><style>body{margin:0;padding:24px 16px;background:#0c0c0a;color:#f0eee3;font:16px/1.7 sans-serif}main{max-width:820px;margin:0 auto}h1,h2,h3{line-height:1.25;margin:1.5em 0 .55em;color:#fff}h1{margin-top:0}a{color:#d8f05a}pre{overflow:auto;padding:16px;background:#141411;border:1px solid #35352d;border-radius:8px;color:#f0eee3}code{font-family:monospace}blockquote{margin-inline:0;padding-left:16px;border-left:3px solid #d8f05a;color:#aaa99f}table{border-collapse:collapse;width:100%}td,th{border:1px solid #35352d;padding:8px;text-align:left}img{max-width:100%}</style></head><body><main>${body}</main></body></html>`;
+  )}</title><style>body{margin:0;padding:24px 16px;background:#000000;color:#f3f1f1;font:16px/1.7 sans-serif}main{max-width:820px;margin:0 auto}h1,h2,h3{line-height:1.25;margin:1.5em 0 .55em;color:#fff}h1{margin-top:0}a{color:#cc2432}pre{overflow:auto;padding:16px;background:#0a0a0a;border:1px solid #222222;border-radius:8px;color:#f3f1f1}code{font-family:monospace}blockquote{margin-inline:0;padding-left:16px;border-left:3px solid #b01c28;color:#9c9696}table{border-collapse:collapse;width:100%}td,th{border:1px solid #222222;padding:8px;text-align:left}img{max-width:100%}</style></head><body><main>${body}</main></body></html>`;
 
 export const extractArtifactFiles = (source: string) => {
   const files: Record<string, string> = {};

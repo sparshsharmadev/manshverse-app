@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { type ComponentRef, useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -6,19 +6,22 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   ScrollView,
 } from "react-native";
 import { Link, router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../../src/lib/supabase";
 import BrandMark from "../../src/components/BrandMark";
 import StarsBackground from "../../src/components/StarsBackground";
 import AppIcon from "../../src/components/AppIcon";
+import OAuthButtons from "../../src/components/OAuthButtons";
+import KeyboardSafeContainer from "../../src/components/KeyboardSafeContainer";
 import { THEME } from "../../src/lib/theme";
 
 export default function SignUp() {
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -148,7 +151,7 @@ export default function SignUp() {
             onPress={handleResend}
           >
             {resending ? (
-              <ActivityIndicator color="#14140f" size="small" />
+              <ActivityIndicator color="#ffffff" size="small" />
             ) : (
               <Text style={styles.submitButtonText}>
                 {cooldown ? `Resend email in ${cooldown}s` : "Resend email"}
@@ -171,15 +174,24 @@ export default function SignUp() {
     );
   }
 
+  const scrollToFocused = () => {
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 140);
+  };
+
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      style={styles.container}
-    >
+    <KeyboardSafeContainer style={styles.container}>
       <StarsBackground />
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        ref={scrollRef}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingTop: Math.max(insets.top + 16, 32),
+            paddingBottom: Math.max(insets.bottom + 24, 36),
+          },
+        ]}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
         <View style={styles.brandRow}>
           <BrandMark size={38} />
@@ -194,6 +206,8 @@ export default function SignUp() {
             Step into a{"\n"}bigger universe<Text style={styles.period}>.</Text>
           </Text>
           <Text style={styles.subheading}>Make space for your next great question.</Text>
+
+          <OAuthButtons onError={setBanner} signupIntent />
 
           {banner ? (
             <View style={styles.banner}>
@@ -211,6 +225,7 @@ export default function SignUp() {
               placeholderTextColor="#666"
               autoCapitalize="words"
               value={name}
+              onFocus={scrollToFocused}
               onChangeText={(text) => {
                 setName(text);
                 if (fieldErrors.name) setFieldErrors((prev) => ({ ...prev, name: undefined }));
@@ -230,6 +245,7 @@ export default function SignUp() {
               autoCapitalize="none"
               autoCorrect={false}
               value={email}
+              onFocus={scrollToFocused}
               onChangeText={(text) => {
                 setEmail(text);
                 if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }));
@@ -249,6 +265,7 @@ export default function SignUp() {
                 secureTextEntry={!showPassword}
                 autoCapitalize="none"
                 value={password}
+                onFocus={scrollToFocused}
                 onChangeText={(text) => {
                   setPassword(text);
                   if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: undefined }));
@@ -276,7 +293,7 @@ export default function SignUp() {
             activeOpacity={0.85}
           >
             {loading ? (
-              <ActivityIndicator color="#14140f" size="small" />
+              <ActivityIndicator color="#ffffff" size="small" />
             ) : (
               <Text style={styles.submitButtonText}>Create account</Text>
             )}
@@ -294,7 +311,7 @@ export default function SignUp() {
           </View>
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardSafeContainer>
   );
 }
 
@@ -307,14 +324,14 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: "center",
     padding: 24,
-    paddingVertical: 48,
+    paddingVertical: 36,
   },
   brandRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    marginBottom: 32,
-    alignSelf: "center",
+    marginBottom: 48,
+    alignSelf: "flex-start",
   },
   brandTitle: {
     fontFamily: THEME.fonts.bold,
@@ -326,11 +343,13 @@ const styles = StyleSheet.create({
     color: THEME.colors.accent,
   },
   card: {
-    backgroundColor: THEME.colors.surface,
-    borderColor: THEME.colors.border,
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 26,
+    backgroundColor: "transparent",
+    borderColor: "transparent",
+    borderTopWidth: 1,
+    borderTopColor: THEME.colors.border,
+    paddingTop: 23,
+    paddingHorizontal: 0,
+    paddingBottom: 16,
     width: "100%",
     maxWidth: 440,
     alignSelf: "center",
@@ -339,7 +358,7 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.colors.surface,
     borderColor: THEME.colors.border,
     borderWidth: 1,
-    borderRadius: 16,
+    borderRadius: 1,
     padding: 30,
     width: "90%",
     maxWidth: 440,
@@ -350,7 +369,7 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: "rgba(216, 240, 90, 0.1)",
+    backgroundColor: "rgba(176, 28, 40, 0.14)",
     borderWidth: 1,
     borderColor: THEME.colors.accentBorder,
     alignItems: "center",
@@ -367,10 +386,10 @@ const styles = StyleSheet.create({
   },
   heading: {
     fontFamily: THEME.fonts.bold,
-    fontSize: 28,
-    lineHeight: 34,
+    fontSize: 36,
+    lineHeight: 39,
     color: THEME.colors.ink,
-    letterSpacing: -0.5,
+    letterSpacing: -1.8,
     marginBottom: 8,
     textAlign: "left",
   },
@@ -391,7 +410,7 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.colors.errorBg,
     borderColor: THEME.colors.errorBorder,
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 1,
     padding: 12,
     marginBottom: 18,
   },
@@ -414,7 +433,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#0e0e0c",
     borderColor: THEME.colors.border,
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 1,
     paddingHorizontal: 14,
     paddingVertical: 12,
     color: "#ffffff",
@@ -427,7 +446,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#0e0e0c",
     borderColor: THEME.colors.border,
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 1,
   },
   passwordInput: {
     flex: 1,
@@ -464,7 +483,7 @@ const styles = StyleSheet.create({
   submitButtonText: {
     fontFamily: THEME.fonts.bold,
     fontSize: 14.5,
-    color: "#14140f",
+    color: "#ffffff",
     letterSpacing: 0.2,
   },
   legalText: {

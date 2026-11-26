@@ -1,16 +1,16 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useState } from "react";
 import { View, StyleSheet, Animated } from "react-native";
 import { STARS, Star } from "../lib/stars";
 
-function SingleStar({ star }: { star: Star }) {
-  const anim = useRef(new Animated.Value(star.opacity)).current;
+const SingleStar = React.memo(function SingleStar({ star }: { star: Star }) {
+  const [anim] = useState(() => new Animated.Value(star.opacity));
 
   useEffect(() => {
     let isMounted = true;
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(anim, {
-          toValue: Math.min(star.opacity * 2.2, 0.9),
+          toValue: Math.min(star.opacity * 2.1, 0.85),
           duration: star.duration / 2,
           useNativeDriver: true,
         }),
@@ -48,7 +48,7 @@ function SingleStar({ star }: { star: Star }) {
       ]}
     />
   );
-}
+});
 
 export default function StarsBackground() {
   return (
@@ -62,7 +62,11 @@ export default function StarsBackground() {
 
 const styles = StyleSheet.create({
   container: {
-    ...StyleSheet.absoluteFillObject,
+    position: "absolute",
+    top: 0,
+    right: 0,
+    bottom: 0,
+    left: 0,
     backgroundColor: "transparent",
     overflow: "hidden",
     zIndex: 0,

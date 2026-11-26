@@ -12,18 +12,18 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import * as Clipboard from "expo-clipboard";
 import { supabase } from "../src/lib/supabase";
 import { collection, addDoc } from "../src/lib/firestore";
-import { getApiAuthHeaders } from "../src/lib/supabaseAuth";
+import { sendSingleChat } from "../src/lib/chatApi";
 import BrandMark from "../src/components/BrandMark";
 import AppIcon from "../src/components/AppIcon";
 import StarsBackground from "../src/components/StarsBackground";
-import MarkdownView from "../src/components/MarkdownView";
+import MathMarkdown from "../src/components/MathMarkdown";
+import KeyboardSafeContainer from "../src/components/KeyboardSafeContainer";
 import { THEME } from "../src/lib/theme";
-
-const API_ENDPOINT = "https://www.manshverse.site/api/chat";
-const BACKUP_API_ENDPOINT = "https://manshverse.vercel.app/api/chat";
+import { FOUNDER_CONTEXT, isFounderAccount } from "../src/lib/founderContext";
 
 export interface CouncilMember {
   id: string;
@@ -69,6 +69,7 @@ export const COUNCIL_MEMBERS: CouncilMember[] = [
 ];
 
 export default function CouncilScreen() {
+  const insets = useSafeAreaInsets();
   const [question, setQuestion] = useState("");
   const [loading, setLoading] = useState(false);
   const [synthLoading, setSynthLoading] = useState(false);
@@ -80,40 +81,16 @@ export default function CouncilScreen() {
   } | null>(null);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [lens, setLens] = useState<"balanced" | "skeptical" | "supportive">("balanced");
+  const [depth, setDepth] = useState<"concise" | "detailed">("concise");
+  const [focus, setFocus] = useState("");
 
   const callModel = async (modelId: string, systemPrompt: string, userPrompt: string) => {
-    const authHeaders = await getApiAuthHeaders();
-    const payload = {
-      model: modelId,
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
-      ],
-      stream: false,
-    };
-
-    let response: any;
-    try {
-      response = await fetch(API_ENDPOINT, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders },
-        body: JSON.stringify(payload),
-      });
-    } catch {
-      response = await fetch(BACKUP_API_ENDPOINT, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders },
-        body: JSON.stringify(payload),
-      });
-    }
-
-    if (!response.ok) {
-      const err = await response.json().catch(() => ({}));
-      throw new Error(err?.error?.message || `Failed to get response (${response.status})`);
-    }
-
-    const data = await response.json();
-    return data?.choices?.[0]?.message?.content || data?.content || "";
+    const userEmail = (await supabase.auth.getUser()).data.user?.email;
+    return sendSingleChat(modelId, [
+      { role: "system", content: `${systemPrompt}${isFounderAccount(userEmail) ? `\n\n${FOUNDER_CONTEXT}` : ""}` },
+      { role: "user", content: userPrompt },
+    ]);
   };
 
   const handleSummonCouncil = async () => {
@@ -123,11 +100,21 @@ export default function CouncilScreen() {
     setSaved(false);
 
     try {
+      const questionToAnswer = question.trim();
+      const lensDirection = {
+        balanced: "Represent risks and opportunities fairly; avoid pushing a predetermined answer.",
+        skeptical: "Stress-test assumptions, identify failure modes, and make the strongest case against the obvious choice.",
+        supportive: "Be constructive and encouraging while staying candid about risks and uncertainty.",
+      }[lens];
+      const depthDirection = depth === "detailed"
+        ? "Give a thorough analysis with reasoning, trade-offs, and concrete examples."
+        : "Keep the perspective concise and prioritize only the highest-impact points.";
+      const focusDirection = focus.trim() ? `\nUser priorities and constraints: ${focus.trim()}` : "";
       // Run all 3 council members in parallel
       const replies = await Promise.all(
         COUNCIL_MEMBERS.map(async (m) => {
           try {
-            const reply = await callModel(m.model, m.prompt, question);
+            const reply = await callModel(m.model, `${m.prompt}\n\nDecision settings: ${lensDirection} ${depthDirection}${focusDirection}`, questionToAnswer);
             return { id: m.id, reply };
           } catch (e: any) {
             return { id: m.id, reply: `Could not generate perspective: ${e.message}` };
@@ -148,7 +135,10 @@ export default function CouncilScreen() {
       const synthPrompt = `Synthesize a rigorous, executive Decision Brief from the following 3 expert perspectives on this dilemma:
 
 DILEMMA:
-"${question}"
+"${questionToAnswer}"
+
+DECISION SETTINGS:
+Lens: ${lens}. Detail: ${depth}.${focusDirection}
 
 THE FOUNDER:
 ${partial.founder}
@@ -234,7 +224,7 @@ YOUR BRIEF STRUCTURE:
       <StarsBackground />
 
       {/* Topbar */}
-      <View style={styles.topbar}>
+      <View style={[styles.topbar, { paddingTop: Math.max(insets.top + 8, 20) }]}>
         <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={20} color={THEME.colors.ink} />
         </TouchableOpacity>
@@ -245,7 +235,8 @@ YOUR BRIEF STRUCTURE:
         <BrandMark size={28} />
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <KeyboardSafeContainer>
+        <ScrollView contentContainerStyle={[styles.scrollContent, { paddingBottom: Math.max(insets.bottom + 24, 54) }]} keyboardShouldPersistTaps="handled">
         {/* Intro */}
         <View style={styles.introBox}>
           <Text style={styles.kicker}>MANSHVERSE / DELIBERATION</Text>
@@ -270,6 +261,35 @@ YOUR BRIEF STRUCTURE:
             maxLength={1000}
           />
 
+          <Text style={styles.customLabel}>PERSPECTIVE</Text>
+          <View style={styles.choiceRow}>
+            {[{ id: "balanced", label: "Balanced" }, { id: "skeptical", label: "Stress-test" }, { id: "supportive", label: "Supportive" }].map((item) => (
+              <TouchableOpacity key={item.id} onPress={() => setLens(item.id as typeof lens)} style={[styles.choice, lens === item.id && styles.choiceActive]} accessibilityRole="button" accessibilityState={{ selected: lens === item.id }}>
+                <Text style={[styles.choiceText, lens === item.id && styles.choiceTextActive]}>{item.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <Text style={styles.customLabel}>RESPONSE DEPTH</Text>
+          <View style={styles.choiceRow}>
+            {[{ id: "concise", label: "Concise" }, { id: "detailed", label: "Detailed" }].map((item) => (
+              <TouchableOpacity key={item.id} onPress={() => setDepth(item.id as typeof depth)} style={[styles.choice, depth === item.id && styles.choiceActive]} accessibilityRole="button" accessibilityState={{ selected: depth === item.id }}>
+                <Text style={[styles.choiceText, depth === item.id && styles.choiceTextActive]}>{item.label}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <Text style={styles.customLabel}>WHAT SHOULD THE COUNCIL KEEP IN MIND?</Text>
+          <TextInput
+            style={[styles.textInput, styles.focusInput]}
+            placeholder="Your constraints, priorities, timeline, or what matters most…"
+            placeholderTextColor="#666"
+            value={focus}
+            onChangeText={setFocus}
+            multiline
+            maxLength={500}
+          />
+
           <TouchableOpacity
             style={[
               styles.summonBtn,
@@ -280,7 +300,7 @@ YOUR BRIEF STRUCTURE:
           >
             {loading || synthLoading ? (
               <View style={styles.summonBtnLoading}>
-                <ActivityIndicator color="#14140f" size="small" />
+                <ActivityIndicator color="#ffffff" size="small" />
                 <Text style={styles.summonBtnText}>
                   {loading ? "Deliberating in parallel…" : "Synthesizing decision brief…"}
                 </Text>
@@ -322,7 +342,7 @@ YOUR BRIEF STRUCTURE:
 
                   <View style={styles.memberBody}>
                     {reply ? (
-                      <MarkdownView content={reply} />
+                      <MathMarkdown content={reply} />
                     ) : (
                       <ActivityIndicator color={member.color} size="small" />
                     )}
@@ -342,12 +362,12 @@ YOUR BRIEF STRUCTURE:
             {results.synthesis && (
               <View style={styles.synthesisCard}>
                 <View style={styles.synthesisHeader}>
-                  <AppIcon name="bolt" size={16} color="#14140f" />
+                  <AppIcon name="bolt" size={16} color="#ffffff" />
                   <Text style={styles.synthesisTitle}>YOUR DECISION BRIEF</Text>
                 </View>
 
                 <View style={styles.synthesisBody}>
-                  <MarkdownView content={results.synthesis} />
+                  <MathMarkdown content={results.synthesis} />
                 </View>
 
                 <View style={styles.synthesisActions}>
@@ -368,6 +388,22 @@ YOUR BRIEF STRUCTURE:
                   </TouchableOpacity>
 
                   <TouchableOpacity
+                    style={styles.briefActionBtn}
+                    onPress={() =>
+                      router.push({
+                        pathname: "/artifacts",
+                        params: {
+                          content: `# Decision Brief: ${question.trim()}\n\n${results.synthesis}`,
+                          title: `Decision: ${question.trim().slice(0, 36)}`,
+                        },
+                      })
+                    }
+                  >
+                    <AppIcon name="document" size={13} color={THEME.colors.accent} />
+                    <Text style={styles.briefActionText}>Artifact</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
                     style={styles.newDecisionBtn}
                     onPress={() => {
                       setResults(null);
@@ -383,6 +419,7 @@ YOUR BRIEF STRUCTURE:
           </View>
         )}
       </ScrollView>
+      </KeyboardSafeContainer>
     </View>
   );
 }
@@ -390,7 +427,7 @@ YOUR BRIEF STRUCTURE:
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: THEME.colors.bgDark,
+    backgroundColor: THEME.colors.bg,
   },
   topbar: {
     flexDirection: "row",
@@ -399,16 +436,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: Platform.OS === "ios" ? 54 : 38,
     paddingBottom: 12,
-    backgroundColor: "rgba(9, 8, 12, 0.95)",
+    backgroundColor: THEME.colors.bg,
     borderBottomWidth: 1,
-    borderBottomColor: THEME.colors.borderSubtle,
+    borderBottomColor: THEME.colors.border,
     zIndex: 10,
   },
   backBtn: {
     width: 36,
     height: 36,
-    borderRadius: 8,
-    backgroundColor: "#131018",
+    borderRadius: 1,
+    backgroundColor: THEME.colors.surface,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -457,10 +494,17 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.colors.surface,
     borderColor: THEME.colors.border,
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: 1,
     padding: 16,
     marginBottom: 24,
   },
+  customLabel: { color: THEME.colors.quiet, fontFamily: "monospace", fontSize: 8, letterSpacing: 1, marginTop: 10, marginBottom: 7 },
+  choiceRow: { flexDirection: "row", flexWrap: "wrap", gap: 7, marginBottom: 4 },
+  choice: { borderWidth: 1, borderColor: THEME.colors.border, backgroundColor: THEME.colors.bg, paddingHorizontal: 11, paddingVertical: 8 },
+  choiceActive: { borderColor: THEME.colors.accent, backgroundColor: THEME.colors.accentMuted },
+  choiceText: { color: THEME.colors.muted, fontFamily: THEME.fonts.medium, fontSize: 10 },
+  choiceTextActive: { color: THEME.colors.accent, fontFamily: THEME.fonts.bold },
+  focusInput: { minHeight: 60, marginTop: 2, marginBottom: 9, padding: 10, borderWidth: 1, borderColor: THEME.colors.border, backgroundColor: THEME.colors.bg },
   textInput: {
     fontFamily: THEME.fonts.regular,
     fontSize: 14.5,
@@ -473,7 +517,7 @@ const styles = StyleSheet.create({
   summonBtn: {
     backgroundColor: THEME.colors.accent,
     paddingVertical: 13,
-    borderRadius: 8,
+    borderRadius: 1,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -488,7 +532,7 @@ const styles = StyleSheet.create({
   summonBtnText: {
     fontFamily: THEME.fonts.bold,
     fontSize: 13.5,
-    color: "#14140f",
+    color: "#ffffff",
   },
   resultsContainer: {
     gap: 16,
@@ -504,7 +548,7 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.colors.surface,
     borderColor: THEME.colors.border,
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 1,
     overflow: "hidden",
   },
   memberHeader: {
@@ -514,7 +558,7 @@ const styles = StyleSheet.create({
     padding: 14,
     borderBottomWidth: 1,
     borderBottomColor: THEME.colors.borderSubtle,
-    backgroundColor: "#110f17",
+    backgroundColor: THEME.colors.surfaceSubtle,
   },
   memberIconBox: {
     width: 36,
@@ -541,10 +585,10 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: "rgba(216, 240, 90, 0.05)",
+    backgroundColor: "rgba(176, 28, 40, 0.08)",
     borderColor: THEME.colors.accentBorder,
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: 1,
     padding: 16,
   },
   synthesisLoadingText: {
@@ -556,7 +600,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#131210",
     borderColor: THEME.colors.accent,
     borderWidth: 1.5,
-    borderRadius: 14,
+    borderRadius: 1,
     overflow: "hidden",
   },
   synthesisHeader: {
@@ -571,7 +615,7 @@ const styles = StyleSheet.create({
     fontFamily: THEME.fonts.bold,
     fontSize: 11.5,
     letterSpacing: 1,
-    color: "#14140f",
+    color: "#ffffff",
   },
   synthesisBody: {
     padding: 18,

@@ -12,6 +12,7 @@ import {
   Platform,
 } from "react-native";
 import { router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import * as Clipboard from "expo-clipboard";
@@ -23,18 +24,22 @@ import {
   sendEmailVerification,
   reauthenticateWithCredential,
 } from "../../src/lib/supabaseAuth";
-import { doc, setDoc } from "../../src/lib/firestore";
+import { deleteDoc, doc, getDoc, setDoc } from "../../src/lib/firestore";
+import { getUsageDayKey } from "../../src/lib/account";
 import BrandMark from "../../src/components/BrandMark";
 import AppIcon from "../../src/components/AppIcon";
 import StarsBackground from "../../src/components/StarsBackground";
+import KeyboardSafeContainer from "../../src/components/KeyboardSafeContainer";
 import { THEME } from "../../src/lib/theme";
 
 const CLOUD_NAME = "ddmuer2zp";
 const UPLOAD_PRESET = "manshverse_uploads";
 
 export default function ProfileScreen() {
+  const insets = useSafeAreaInsets();
   const [user, setUser] = useState<any>(null);
   const [dbProfile, setDbProfile] = useState<any>(null);
+  const [usageToday, setUsageToday] = useState<Record<string, number>>({});
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [photoURL, setPhotoURL] = useState("");
@@ -49,8 +54,11 @@ export default function ProfileScreen() {
   const [newPass, setNewPass] = useState("");
   const [changingPass, setChangingPass] = useState(false);
 
-  // Sign out modal
+  // Modals
   const [signOutModal, setSignOutModal] = useState(false);
+  const [deleteModal, setDeleteModal] = useState(false);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   // Toast / notification
   const [toastMessage, setToastMessage] = useState("");
@@ -58,6 +66,25 @@ export default function ProfileScreen() {
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(""), 3500);
+  };
+
+  const loadProfileData = async (uid: string) => {
+    try {
+      const [{ data, error }, usageSnap] = await Promise.all([
+        supabase.from("profiles").select("data").eq("id", uid).maybeSingle(),
+        getDoc(doc(supabase, "users", uid, "usage", getUsageDayKey())).catch(() => null),
+      ]);
+
+      if (!error && data?.data) {
+        setDbProfile(data.data);
+        if (data.data.phone) setPhone(data.data.phone);
+        if (data.data.photoURL) setPhotoURL(data.data.photoURL);
+        if (data.data.name) setName(data.data.name);
+      }
+      if (usageSnap?.exists()) {
+        setUsageToday(usageSnap.data() || {});
+      }
+    } catch {}
   };
 
   useEffect(() => {
@@ -72,26 +99,17 @@ export default function ProfileScreen() {
     });
   }, []);
 
-  const loadProfileData = async (uid: string) => {
-    try {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("data")
-        .eq("id", uid)
-        .maybeSingle();
-
-      if (!error && data?.data) {
-        setDbProfile(data.data);
-        if (data.data.phone) setPhone(data.data.phone);
-        if (data.data.photoURL) setPhotoURL(data.data.photoURL);
-        if (data.data.name) setName(data.data.name);
-      }
-    } catch {}
-  };
-
   const isCreator = user?.app_metadata?.role === "admin";
   const userPlan = isCreator ? "creator" : dbProfile?.plan || "free";
   const emailVerified = Boolean(user?.email_confirmed_at);
+  const hasEmailPassword =
+    user?.app_metadata?.provider === "email" ||
+    (Array.isArray(user?.identities) && user.identities.some((item: any) => item.provider === "email"));
+  const totalTodayCount = Object.values(usageToday).reduce(
+    (sum, val) => sum + (typeof val === "number" ? val : 0),
+    0
+  );
+  const savedMemoriesCount = Array.isArray(dbProfile?.memories) ? dbProfile.memories.length : 0;
 
   const handleSaveName = async () => {
     if (!name.trim()) return;
@@ -137,7 +155,7 @@ export default function ProfileScreen() {
 
   const handlePickPhoto = async () => {
     const res = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
+      mediaTypes: ["images"],
       allowsEditing: true,
       aspect: [1, 1],
       quality: 0.8,
@@ -233,13 +251,28 @@ export default function ProfileScreen() {
     }
   };
 
+  const handleDeleteAccount = async () => {
+    if (!user?.id || deleteConfirmText.trim().toUpperCase() !== "DELETE") return;
+    setDeletingAccount(true);
+    try {
+      await deleteDoc(doc(supabase, "users", user.id));
+      await signOut().catch(() => {});
+      setDeleteModal(false);
+      router.replace("/(auth)/login");
+    } catch {
+      showToast("Could not delete account. Please contact support.");
+    } finally {
+      setDeletingAccount(false);
+    }
+  };
+
   return (
     <View style={styles.container}>
       <StarsBackground />
 
       {/* Top Bar */}
-      <View style={styles.topbar}>
-        <Text style={styles.topbarTitle}>Profile</Text>
+      <View style={[styles.topbar, { paddingTop: Math.max(insets.top + 8, 20) }]}>
+        <Text style={styles.topbarTitle}>YOUR SPACE / ACCOUNT SETTINGS</Text>
         <View style={styles.topbarBrand}>
           <BrandMark size={24} />
           <Text style={styles.brandText}>
@@ -248,7 +281,8 @@ export default function ProfileScreen() {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+      <KeyboardSafeContainer>
+        <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
         {/* Toast message banner */}
         {toastMessage ? (
           <View style={styles.toast}>
@@ -256,7 +290,9 @@ export default function ProfileScreen() {
           </View>
         ) : null}
 
-        {/* Hero Card */}
+        <Text style={styles.heroKicker}>YOUR SPACE / ACCOUNT SETTINGS</Text>
+
+        {/* Hero */}
         <View style={styles.heroCard}>
           <TouchableOpacity
             style={styles.avatarWrapper}
@@ -325,6 +361,18 @@ export default function ProfileScreen() {
           <Ionicons name="copy-outline" size={14} color={THEME.colors.accent} />
         </TouchableOpacity>
 
+        {/* Daily Activity Snapshot */}
+        <View style={styles.statsRow}>
+          <View style={styles.statBox}>
+            <Text style={styles.statValue}>{totalTodayCount}</Text>
+            <Text style={styles.statLabel}>MESSAGES TODAY</Text>
+          </View>
+          <View style={styles.statBox}>
+            <Text style={styles.statValue}>{savedMemoriesCount}</Text>
+            <Text style={styles.statLabel}>SAVED MEMORIES</Text>
+          </View>
+        </View>
+
         {/* Account Details Section */}
         <View style={styles.section}>
           <Text style={styles.sectionLabel}>ACCOUNT DETAILS</Text>
@@ -346,7 +394,7 @@ export default function ProfileScreen() {
                   disabled={savingName}
                 >
                   {savingName ? (
-                    <ActivityIndicator size="small" color="#14140f" />
+                    <ActivityIndicator size="small" color="#ffffff" />
                   ) : (
                     <Text style={styles.smallBtnText}>Save</Text>
                   )}
@@ -372,7 +420,7 @@ export default function ProfileScreen() {
                   disabled={savingPhone}
                 >
                   {savingPhone ? (
-                    <ActivityIndicator size="small" color="#14140f" />
+                    <ActivityIndicator size="small" color="#ffffff" />
                   ) : (
                     <Text style={styles.smallBtnText}>Save</Text>
                   )}
@@ -455,39 +503,41 @@ export default function ProfileScreen() {
           </View>
         )}
 
-        {/* Security & Password */}
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>SECURITY & PASSWORD</Text>
-          <View style={styles.card}>
-            <TextInput
-              style={[styles.input, { marginBottom: 10 }]}
-              placeholder="Current password"
-              placeholderTextColor="#666"
-              secureTextEntry
-              value={currentPass}
-              onChangeText={setCurrentPass}
-            />
-            <TextInput
-              style={[styles.input, { marginBottom: 14 }]}
-              placeholder="New password (min 8 characters)"
-              placeholderTextColor="#666"
-              secureTextEntry
-              value={newPass}
-              onChangeText={setNewPass}
-            />
-            <TouchableOpacity
-              style={[styles.secondaryBtn, changingPass && styles.btnDisabled]}
-              onPress={handleChangePassword}
-              disabled={changingPass}
-            >
-              {changingPass ? (
-                <ActivityIndicator size="small" color="#fff" />
-              ) : (
-                <Text style={styles.secondaryBtnText}>Update Password</Text>
-              )}
-            </TouchableOpacity>
+        {/* Security & Password (email/password accounts only) */}
+        {hasEmailPassword ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionLabel}>SECURITY & PASSWORD</Text>
+            <View style={styles.card}>
+              <TextInput
+                style={[styles.input, { marginBottom: 10 }]}
+                placeholder="Current password"
+                placeholderTextColor="#666"
+                secureTextEntry
+                value={currentPass}
+                onChangeText={setCurrentPass}
+              />
+              <TextInput
+                style={[styles.input, { marginBottom: 14 }]}
+                placeholder="New password (min 8 characters)"
+                placeholderTextColor="#666"
+                secureTextEntry
+                value={newPass}
+                onChangeText={setNewPass}
+              />
+              <TouchableOpacity
+                style={[styles.secondaryBtn, changingPass && styles.btnDisabled]}
+                onPress={handleChangePassword}
+                disabled={changingPass}
+              >
+                {changingPass ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text style={styles.secondaryBtnText}>Update Password</Text>
+                )}
+              </TouchableOpacity>
+            </View>
           </View>
-        </View>
+        ) : null}
 
         {/* Product & Legal Information */}
         <View style={styles.section}>
@@ -525,7 +575,21 @@ export default function ProfileScreen() {
           <Ionicons name="log-out-outline" size={18} color="#fca5a5" />
           <Text style={styles.signOutText}>Sign Out</Text>
         </TouchableOpacity>
+
+        {/* Delete Account */}
+        <TouchableOpacity
+          style={styles.deleteAccountBtn}
+          onPress={() => {
+            setDeleteConfirmText("");
+            setDeleteModal(true);
+          }}
+          activeOpacity={0.8}
+        >
+          <Ionicons name="trash-outline" size={16} color={THEME.colors.quiet} />
+          <Text style={styles.deleteAccountText}>Delete Account Permanently</Text>
+        </TouchableOpacity>
       </ScrollView>
+      </KeyboardSafeContainer>
 
       {/* Sign Out Confirmation Modal */}
       <Modal visible={signOutModal} transparent animationType="fade">
@@ -552,6 +616,51 @@ export default function ProfileScreen() {
           </View>
         </View>
       </Modal>
+
+      {/* Delete Account Confirmation Modal */}
+      <Modal visible={deleteModal} transparent animationType="fade">
+        <View style={styles.modalBackdrop}>
+          <View style={styles.confirmCard}>
+            <Text style={styles.confirmTitle}>Delete Account</Text>
+            <Text style={styles.confirmDesc}>
+              This permanently deletes your profile, conversations, memories, and artifacts. Type{" "}
+              <Text style={{ color: "#fca5a5", fontWeight: "700" }}>DELETE</Text> to confirm.
+            </Text>
+            <TextInput
+              style={[styles.input, { marginBottom: 18 }]}
+              placeholder="Type DELETE"
+              placeholderTextColor="#666"
+              autoCapitalize="characters"
+              value={deleteConfirmText}
+              onChangeText={setDeleteConfirmText}
+            />
+            <View style={styles.confirmActions}>
+              <TouchableOpacity
+                style={styles.cancelBtn}
+                onPress={() => setDeleteModal(false)}
+                disabled={deletingAccount}
+              >
+                <Text style={styles.cancelBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.dangerBtn,
+                  (deleteConfirmText.trim().toUpperCase() !== "DELETE" || deletingAccount) &&
+                    styles.btnDisabled,
+                ]}
+                onPress={handleDeleteAccount}
+                disabled={deleteConfirmText.trim().toUpperCase() !== "DELETE" || deletingAccount}
+              >
+                {deletingAccount ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text style={styles.dangerBtnText}>Delete Forever</Text>
+                )}
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -559,7 +668,7 @@ export default function ProfileScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: THEME.colors.bgDark,
+    backgroundColor: THEME.colors.bg,
   },
   topbar: {
     flexDirection: "row",
@@ -568,14 +677,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: Platform.OS === "ios" ? 54 : 38,
     paddingBottom: 14,
-    backgroundColor: "rgba(9, 8, 12, 0.95)",
+    backgroundColor: THEME.colors.bg,
     borderBottomWidth: 1,
-    borderBottomColor: THEME.colors.borderSubtle,
+    borderBottomColor: THEME.colors.border,
     zIndex: 10,
   },
   topbarTitle: {
     fontFamily: THEME.fonts.bold,
-    fontSize: 20,
+    fontSize: 9,
+    letterSpacing: 1.3,
     color: "#fff",
   },
   topbarBrand: {
@@ -610,12 +720,21 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 16,
-    backgroundColor: THEME.colors.surface,
+    backgroundColor: "transparent",
     borderColor: THEME.colors.border,
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 18,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderRadius: 0,
+    paddingVertical: 22,
+    paddingHorizontal: 2,
     marginBottom: 14,
+  },
+  heroKicker: {
+    color: THEME.colors.accent,
+    fontFamily: "monospace",
+    fontSize: 8,
+    letterSpacing: 1.1,
+    marginBottom: 2,
   },
   avatarWrapper: {
     position: "relative",
@@ -631,7 +750,7 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: "#191522",
+    backgroundColor: THEME.colors.surfaceRaised,
     borderWidth: 1,
     borderColor: THEME.colors.accentBorder,
     alignItems: "center",
@@ -654,7 +773,8 @@ const styles = StyleSheet.create({
   },
   heroName: {
     fontFamily: THEME.fonts.bold,
-    fontSize: 18,
+    fontSize: 24,
+    letterSpacing: -0.8,
     color: THEME.colors.ink,
     marginBottom: 2,
   },
@@ -681,17 +801,17 @@ const styles = StyleSheet.create({
   badgeCreatorText: {
     fontFamily: THEME.fonts.bold,
     fontSize: 9.5,
-    color: "#14140f",
+    color: "#ffffff",
   },
   badgePlan: {
-    backgroundColor: "#211a2d",
-    borderColor: "#392d4d",
+    backgroundColor: THEME.colors.accentMuted,
+    borderColor: THEME.colors.accentBorder,
     borderWidth: 1,
   },
   badgePlanText: {
     fontFamily: THEME.fonts.bold,
     fontSize: 9.5,
-    color: "#d6c9fa",
+    color: THEME.colors.accent,
   },
   badgeVerified: {
     backgroundColor: "rgba(74, 222, 128, 0.12)",
@@ -721,34 +841,35 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    backgroundColor: "#100e15",
-    borderColor: THEME.colors.borderSubtle,
+    minHeight: 46,
+    backgroundColor: THEME.colors.surface,
+    borderColor: THEME.colors.border,
     borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
+    borderRadius: THEME.radii.sm,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     marginBottom: 24,
   },
   copyIdText: {
     fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace",
-    fontSize: 11,
+    fontSize: 11.5,
     color: THEME.colors.muted,
   },
   section: {
     marginBottom: 24,
   },
   sectionLabel: {
-    fontFamily: THEME.fonts.bold,
-    fontSize: 10,
-    letterSpacing: 1.5,
-    color: THEME.colors.quiet,
+    fontFamily: THEME.fonts.mono,
+    fontSize: 10.5,
+    letterSpacing: 1.2,
+    color: THEME.colors.accentHover,
     marginBottom: 10,
   },
   card: {
     backgroundColor: THEME.colors.surface,
     borderColor: THEME.colors.border,
     borderWidth: 1,
-    borderRadius: 12,
+    borderRadius: THEME.radii.md,
     padding: 16,
   },
   fieldGroup: {
@@ -766,26 +887,28 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   input: {
-    backgroundColor: "#0d0b10",
-    borderColor: THEME.colors.borderSubtle,
+    backgroundColor: THEME.colors.surfaceSubtle,
+    borderColor: THEME.colors.border,
     borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 12,
+    borderRadius: THEME.radii.sm,
+    minHeight: 46,
+    paddingHorizontal: 14,
     paddingVertical: 10,
     fontFamily: THEME.fonts.regular,
-    fontSize: 14,
+    fontSize: 14.5,
     color: "#fff",
   },
   smallBtn: {
     backgroundColor: THEME.colors.accent,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 8,
+    minHeight: 46,
+    justifyContent: "center",
+    paddingHorizontal: 18,
+    borderRadius: THEME.radii.sm,
   },
   smallBtnText: {
     fontFamily: THEME.fonts.bold,
-    fontSize: 12.5,
-    color: "#14140f",
+    fontSize: 13,
+    color: "#ffffff",
   },
   btnDisabled: {
     opacity: 0.6,
@@ -840,7 +963,7 @@ const styles = StyleSheet.create({
     color: THEME.colors.accent,
   },
   upgradeBadge: {
-    backgroundColor: "rgba(216, 240, 90, 0.15)",
+    backgroundColor: "rgba(176, 28, 40, 0.16)",
     borderRadius: 4,
     paddingHorizontal: 6,
     paddingVertical: 2,
@@ -871,7 +994,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: 8,
-    backgroundColor: "rgba(216, 240, 90, 0.1)",
+    backgroundColor: "rgba(176, 28, 40, 0.14)",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -887,7 +1010,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   secondaryBtn: {
-    backgroundColor: "#16131c",
+    backgroundColor: THEME.colors.surface,
     borderColor: THEME.colors.borderSubtle,
     borderWidth: 1,
     borderRadius: 8,
@@ -910,6 +1033,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    minHeight: 50,
     paddingVertical: 14,
     paddingHorizontal: 16,
   },
@@ -934,6 +1058,44 @@ const styles = StyleSheet.create({
     fontFamily: THEME.fonts.bold,
     fontSize: 14,
     color: "#fca5a5",
+  },
+  statsRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginBottom: 24,
+  },
+  statBox: {
+    flex: 1,
+    backgroundColor: THEME.colors.surface,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+    borderRadius: THEME.radii.md,
+    padding: 14,
+  },
+  statValue: {
+    fontFamily: THEME.fonts.extraBold,
+    fontSize: 22,
+    color: THEME.colors.accent,
+  },
+  statLabel: {
+    fontFamily: THEME.fonts.mono,
+    fontSize: 9,
+    letterSpacing: 0.9,
+    color: THEME.colors.muted,
+    marginTop: 4,
+  },
+  deleteAccountBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingVertical: 14,
+    marginTop: 10,
+  },
+  deleteAccountText: {
+    fontFamily: THEME.fonts.medium,
+    fontSize: 12.5,
+    color: THEME.colors.quiet,
   },
   modalBackdrop: {
     flex: 1,

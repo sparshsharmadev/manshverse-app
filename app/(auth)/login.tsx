@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { type ComponentRef, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -6,18 +6,21 @@ import {
   TouchableOpacity,
   StyleSheet,
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
   ScrollView,
 } from "react-native";
 import { Link, router } from "expo-router";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { supabase } from "../../src/lib/supabase";
 import BrandMark from "../../src/components/BrandMark";
 import StarsBackground from "../../src/components/StarsBackground";
+import OAuthButtons from "../../src/components/OAuthButtons";
+import KeyboardSafeContainer from "../../src/components/KeyboardSafeContainer";
 import { THEME } from "../../src/lib/theme";
 
 export default function Login() {
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -72,15 +75,24 @@ export default function Login() {
     }
   };
 
+  const scrollToBottom = () => {
+    setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 140);
+  };
+
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-      style={styles.container}
-    >
+    <KeyboardSafeContainer style={styles.container}>
       <StarsBackground />
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        ref={scrollRef}
+        contentContainerStyle={[
+          styles.scrollContent,
+          {
+            paddingTop: Math.max(insets.top + 16, 32),
+            paddingBottom: Math.max(insets.bottom + 24, 36),
+          },
+        ]}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
         <View style={styles.brandRow}>
           <BrandMark size={38} />
@@ -95,6 +107,8 @@ export default function Login() {
             Your universe{"\n"}is still open<Text style={styles.period}>.</Text>
           </Text>
           <Text style={styles.subheading}>Pick up where your curiosity left off.</Text>
+
+          <OAuthButtons onError={setBanner} />
 
           {banner ? (
             <View style={styles.banner}>
@@ -114,6 +128,7 @@ export default function Login() {
               autoCapitalize="none"
               autoCorrect={false}
               value={email}
+              onFocus={scrollToBottom}
               onChangeText={(text) => {
                 setEmail(text);
                 if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: undefined }));
@@ -133,6 +148,7 @@ export default function Login() {
                 secureTextEntry={!showPassword}
                 autoCapitalize="none"
                 value={password}
+                onFocus={scrollToBottom}
                 onChangeText={(text) => {
                   setPassword(text);
                   if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: undefined }));
@@ -166,7 +182,7 @@ export default function Login() {
             activeOpacity={0.85}
           >
             {loading ? (
-              <ActivityIndicator color="#14140f" size="small" />
+              <ActivityIndicator color="#ffffff" size="small" />
             ) : (
               <Text style={styles.submitButtonText}>Sign in</Text>
             )}
@@ -180,7 +196,7 @@ export default function Login() {
           </View>
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </KeyboardSafeContainer>
   );
 }
 
@@ -193,14 +209,14 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     justifyContent: "center",
     padding: 24,
-    paddingVertical: 48,
+    paddingVertical: 36,
   },
   brandRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 12,
-    marginBottom: 32,
-    alignSelf: "center",
+    marginBottom: 48,
+    alignSelf: "flex-start",
   },
   brandTitle: {
     fontFamily: THEME.fonts.bold,
@@ -212,11 +228,13 @@ const styles = StyleSheet.create({
     color: THEME.colors.accent,
   },
   card: {
-    backgroundColor: THEME.colors.surface,
-    borderColor: THEME.colors.border,
-    borderWidth: 1,
-    borderRadius: 16,
-    padding: 26,
+    backgroundColor: "transparent",
+    borderColor: "transparent",
+    borderTopWidth: 1,
+    borderTopColor: THEME.colors.border,
+    paddingTop: 23,
+    paddingHorizontal: 0,
+    paddingBottom: 16,
     width: "100%",
     maxWidth: 440,
     alignSelf: "center",
@@ -230,11 +248,11 @@ const styles = StyleSheet.create({
     textTransform: "uppercase",
   },
   heading: {
-    fontFamily: THEME.fonts.bold,
-    fontSize: 28,
-    lineHeight: 34,
+    fontFamily: THEME.fonts.extraBold,
+    fontSize: 32,
+    lineHeight: 37,
     color: THEME.colors.ink,
-    letterSpacing: -0.5,
+    letterSpacing: -0.8,
     marginBottom: 8,
   },
   period: {
@@ -254,7 +272,7 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.colors.errorBg,
     borderColor: THEME.colors.errorBorder,
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: 1,
     padding: 12,
     marginBottom: 18,
   },
@@ -277,7 +295,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#0e0e0c",
     borderColor: THEME.colors.border,
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: THEME.radii.sm,
     paddingHorizontal: 14,
     paddingVertical: 12,
     color: "#ffffff",
@@ -290,7 +308,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#0e0e0c",
     borderColor: THEME.colors.border,
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: THEME.radii.sm,
   },
   passwordInput: {
     flex: 1,
@@ -335,7 +353,7 @@ const styles = StyleSheet.create({
   submitButtonText: {
     fontFamily: THEME.fonts.bold,
     fontSize: 14.5,
-    color: "#14140f",
+    color: "#ffffff",
     letterSpacing: 0.2,
   },
   footerRow: {
